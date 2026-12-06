@@ -2,7 +2,7 @@
 
 > 本文件由 `matrix-tools/scripts/gen_changelogs.py` 从 git 历史生成，按 tag 切段、取每段内的 conventional commit 渲染。
 
-## [v0.10.0] — 2026-11-24
+## [v0.10.0] — 2026-12-06
 
 ### 修复(langfuse)：client 超时不再被 errors.Is 判成整体 ctx 超时
 
@@ -27,6 +27,48 @@ Observation），调用方只改 import 行即可。
   本仓只剩 oekit/logx + guardx
 不留转发到 llm/obsx 的兼容壳：矩阵里 obs 与 llm 同为 tier 2 ⇒ obs 不得依赖
 llm ⇒ 兼容壳本身就是违规的同层依赖。
+
+- 杂务(deps)：依赖地板追到最新——github.com/oekit/logx v0.15.0
+
+| 依赖 | 现地板 | 抬到 |
+|---|---|---|
+| `github.com/oekit/logx` | `v0.14.0` | `v0.15.0` |
+## 为什么
+矩阵的**发版时刻地板时效**门禁（`verify_tag_floor --ref HEAD`）要求：各仓 HEAD
+（= 下次发版会发出去的内容）的依赖地板，相对那一刻的依赖最新版本，不能已落后。
+oekit 基座与矩阵模块都在高频发版 ⇒ 地板是**跑步机**，落后一格就会判红。
+## 兼容性实测
+本工具在提交前跑完 `go build` / `go vet` / `go test -race -count=1 ./...`（全绿才提交）
+与 `go mod tidy -diff`（无漂移）⇒ 改动**只影响依赖版本**，零行为差异。
+只改 `go.mod` / `go.sum` ⇒ 不需要 CHANGELOG 条目（版本段由下次发版的 `prewrite` 生成）。
+
+- 杂务(deps)：依赖地板追到最新——github.com/oagentkit/guardx v0.30.1
+
+| 依赖 | 现地板 | 抬到 |
+|---|---|---|
+| `github.com/oagentkit/guardx` | `v0.30.0` | `v0.30.1` |
+## 为什么
+矩阵的**发版时刻地板时效**门禁（`verify_tag_floor --ref HEAD`）要求：各仓 HEAD
+（= 下次发版会发出去的内容）的依赖地板，相对那一刻的依赖最新版本，不能已落后。
+oekit 基座与矩阵模块都在高频发版 ⇒ 地板是**跑步机**，落后一格就会判红。
+## 兼容性实测
+本工具在提交前跑完 `go build` / `go vet` / `go test -race -count=1 ./...`（全绿才提交）
+与 `go mod tidy -diff`（无漂移）⇒ 改动**只影响依赖版本**，零行为差异。
+只改 `go.mod` / `go.sum` ⇒ 不需要 CHANGELOG 条目（版本段由下次发版的 `prewrite` 生成）。
+
+- 杂务(deps)：依赖地板追到最新——github.com/oekit/logx v0.14.0
+
+| 依赖 | 现地板 | 抬到 |
+|---|---|---|
+| `github.com/oekit/logx` | `v0.12.1` | `v0.14.0` |
+## 为什么
+矩阵的**发版时刻地板时效**门禁（`verify_tag_floor --ref HEAD`）要求：各仓 HEAD
+（= 下次发版会发出去的内容）的依赖地板，相对那一刻的依赖最新版本，不能已落后。
+oekit 基座与矩阵模块都在高频发版 ⇒ 地板是**跑步机**，落后一格就会判红。
+## 兼容性实测
+本工具在提交前跑完 `go build` / `go vet` / `go test -race -count=1 ./...`（全绿才提交）
+与 `go mod tidy -diff`（无漂移）⇒ 改动**只影响依赖版本**，零行为差异。
+只改 `go.mod` / `go.sum` ⇒ 不需要 CHANGELOG 条目（版本段由下次发版的 `prewrite` 生成）。
 
 - 杂务(deps)：依赖地板追到最新——github.com/oagentkit/guardx v0.30.0
 
@@ -296,6 +338,16 @@ tag 那一刻没有独立证据（tag 受保护、不可重打，而「tag 后�
 与 oekit 侧的薄调用层同口径。
 关联：oagentkit/.github 的 tag 面接线。
 
+
+- 文档(stale-refs)：迁移措辞进 scan_stale_refs 豁免词表（obs/langfuse 两处）
+
+org repo-ci matrix-docs 判红两处（有意记录的死路径没落在豁免形态里）：
+- AGENTS.md：引用块「已迁往」→「已迁至」（③ 退役引用块词表含「迁至」）
+- README.md：章节「下游迁移须知」→「下游迁移对照与须知」
+  （① 迁移对照章节豁免；内容本就是 old→new 对照，措辞如实）
+判定逻辑零改动——只是把既有警示改写成门禁认识的豁免形态。
+scan_stale_refs --root 本仓 ✅ 零命中。
+oagentkit/.github#38 解锁（repo-ci matrix-docs 既有红）
 
 - 文档(AGENTS)：错误协议宣告对齐实际（stdlib 同型 sentinel；BizError 限 HTTP 宿主，本 org 库层不用）
 
