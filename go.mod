@@ -4,4 +4,4 @@ go 1.26.0
 
 require github.com/oekit/logx v0.15.0
 
-require github.com/oagentkit/guardx v0.30.1
+require github.com/oagentkit/guardx v0.31.0
