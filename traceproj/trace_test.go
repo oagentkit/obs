@@ -192,3 +192,21 @@ func TestUnknownEventsIgnored(t *testing.T) {
 		t.Fatal("未知类型应忽略（宿主自有事件族在喂给本包之前自行累积）")
 	}
 }
+
+// TestUsageZeroReported 真零口径：usage map 在场（即使全零）= 已上报；
+// 「上报了 0」不得被当成「没数据」。
+func TestUsageZeroReported(t *testing.T) {
+	p := NewProjector(testVocabulary())
+	base := time.Unix(1700000000, 0)
+	p.Handle(ev("s", "agent.round_start", base, map[string]any{"run_id": "r", "round": 1, "usage": map[string]any{"prompt_tokens": 0, "completion_tokens": 0}}))
+	s, ok := p.Session("s")
+	if !ok {
+		t.Fatal("会话应存在")
+	}
+	if !s.Runs[0].Turns[0].UsageReported {
+		t.Fatal("全零 usage map 在场应判「已上报」")
+	}
+	if s.Runs[0].UsageUnknownTurns != 0 || s.Runs[0].UsageReportedTurns != 1 {
+		t.Fatalf("双计数: reported=%d unknown=%d", s.Runs[0].UsageReportedTurns, s.Runs[0].UsageUnknownTurns)
+	}
+}

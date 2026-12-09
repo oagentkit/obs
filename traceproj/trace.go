@@ -131,27 +131,24 @@ type Usage struct {
 
 // defaultUsageExtractor 缺省用量抽取：payload["usage"] 的 map 形态
 // （JSON 往返后数值退化 float64，宽松归一不挑形态）。
+//
+// 口径：**map 在场即「已上报」**——全零用量是「真零」，不是「没数据」
+// （下游 usage 全上报判定依赖这一区分）；键缺失的抽取出 0，total 缺失
+// 补 prompt+completion。
 func defaultUsageExtractor(v any) (Usage, bool) {
 	m, ok := v.(map[string]any)
 	if !ok {
 		return Usage{}, false
 	}
 	u := Usage{}
-	found := false
-	if n, ok := convert.MapGetInt64(m, "prompt_tokens"); ok && n != 0 {
+	if n, ok := convert.MapGetInt64(m, "prompt_tokens"); ok {
 		u.PromptTokens = n
-		found = true
 	}
-	if n, ok := convert.MapGetInt64(m, "completion_tokens"); ok && n != 0 {
+	if n, ok := convert.MapGetInt64(m, "completion_tokens"); ok {
 		u.CompletionTokens = n
-		found = true
 	}
-	if n, ok := convert.MapGetInt64(m, "total_tokens"); ok && n != 0 {
+	if n, ok := convert.MapGetInt64(m, "total_tokens"); ok {
 		u.TotalTokens = n
-		found = true
-	}
-	if !found {
-		return Usage{}, false
 	}
 	if u.TotalTokens == 0 {
 		u.TotalTokens = u.PromptTokens + u.CompletionTokens
