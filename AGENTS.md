@@ -8,6 +8,9 @@
 
 ```
 `audit/`      ← 自 guardx 迁入（v0.8.0）：审计留痕，依赖 oekit/logx
+`traceproj/`  ← 新增（obs#142）：agent 事件流层级投影读模型（Session→Run→Turn→ToolCall，
+                 call_id 配对计时 + usage「真零/未上报」双计数）；事件类型词表全注入
+                 （不建第三份词表，宿主冻结面），依赖 oekit/pkg（宽松取值）
 ```
 
 > **本仓已降为 `audit` 单包仓。** 原 `langfuse` 包（Langfuse Public API 只读客户端）
