@@ -2,6 +2,15 @@
 
 > 本文件由 `matrix-tools/scripts/gen_changelogs.py` 从 git 历史生成，按 tag 切段、取每段内的 conventional commit 渲染。
 
+## [v0.11.1] — 2026-12-10
+
+- 修复(traceproj): usage 口径——map 在场即已上报，全零是真零不是没数据
+
+runtime usage_test 全上报判定实测暴露：缺省抽取器此前要求非零才算
+found，把「上报了 0」误判成「未上报」——真零/未上报双计数语义破位。
+改为 map 在场即 reported（键缺失抽 0，total 缺失补和）。
+
+
 ## [v0.11.0] — 2026-12-09
 
 ### 新增(traceproj)：新增 agent 事件流层级投影读模型——Session→Run→Turn→ToolCall
