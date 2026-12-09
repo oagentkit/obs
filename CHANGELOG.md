@@ -2,6 +2,38 @@
 
 > 本文件由 `matrix-tools/scripts/gen_changelogs.py` 从 git 历史生成，按 tag 切段、取每段内的 conventional commit 渲染。
 
+## [v0.11.0] — 2026-12-09
+
+### 新增(traceproj)：新增 agent 事件流层级投影读模型——Session→Run→Turn→ToolCall
+
+- 核心层级算法单源：Run 归拢（run_id 到达序）/ Turn 归拢（round 序 +
+  防御性匿名回合）/ tool_call→tool_result 按 call_id 配对计时 /
+  usage「真零 vs 未上报」双计数 / 终态挂起收口（FailedRound=已观测轮数+1）
+- 词表全注入（Vocabulary：事件类型/载荷键/状态取值）——不建第三份词表，
+  事件类型名不设缺省（宿主冻结面）；用量抽取钩子可注入（原生 struct 形态
+  与 JSON 往返 map 形态都接）
+- 未知事件类型零副作用（宿主自有事件族——workflow.*/artifact/handoff/cost
+  等扩展投影——由宿主在喂给本包之外自行累积）
+- 纯读模型：不落库不解释判据；八问查询（RunCount/TurnCount/SlowestToolCall/
+  Failures/PauseReason）全部返回副本
+- 地板：oekit/pkg v0.75.0 → v0.76.0（MapGetInt64 宽松取值）
+
+- 杂务(deps)：依赖地板追到最新——github.com/oagentkit/guardx v0.31.0
+
+| 依赖 | 现地板 | 抬到 |
+|---|---|---|
+| `github.com/oagentkit/guardx` | `v0.30.1` | `v0.31.0` |
+## 为什么
+矩阵的**发版时刻地板时效**门禁（`verify_tag_floor --ref HEAD`）要求：各仓 HEAD
+（= 下次发版会发出去的内容）的依赖地板，相对那一刻的依赖最新版本，不能已落后。
+oekit 基座与矩阵模块都在高频发版 ⇒ 地板是**跑步机**，落后一格就会判红。
+## 兼容性实测
+本工具在提交前跑完 `go build` / `go vet` / `go test -race -count=1 ./...`（全绿才提交）
+与 `go mod tidy -diff`（无漂移）⇒ 改动**只影响依赖版本**，零行为差异。
+只改 `go.mod` / `go.sum` ⇒ 不需要 CHANGELOG 条目（版本段由下次发版的 `prewrite` 生成）。
+无站点生成物（该仓不需要）
+
+
 ## [v0.10.0] — 2026-12-06
 
 ### 修复(langfuse)：client 超时不再被 errors.Is 判成整体 ctx 超时
