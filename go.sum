@@ -1,6 +1,6 @@
-github.com/oagentkit/guardx v0.31.0 h1:LAmyehhPrMoWy/oKhR1H7ppNOpHM5EKE0gzl1+95zXg=
-github.com/oagentkit/guardx v0.31.0/go.mod h1:phsaNt8DrTBBPlne6oTwKahri9DwecH9mzNUTaTxoVU=
-github.com/oekit/logx v0.15.0 h1:JHlx2nsGFKoot5Lf54SEMnQ3jKbVBNSY6aGJwu99n64=
-github.com/oekit/logx v0.15.0/go.mod h1:aIxiaegg9jzyvXhGXNcjq7ljAdVC2ERUCHqGN+thui0=
+github.com/oagentkit/guardx v0.32.0 h1:ZJQCRU/lvTHDSoSBXwjVnWyLhZYJ6c78NMpC6lKqdms=
+github.com/oagentkit/guardx v0.32.0/go.mod h1:Bd1kldfbyBj1XYkRCu5cCbijsZcgRfGBpV0Va6BYcJE=
+github.com/oekit/logx v0.15.1 h1:Z/VySW7bvXfi4QEHnIaiUUcChzcq2t2F8RIaHJPLu2U=
+github.com/oekit/logx v0.15.1/go.mod h1:aIxiaegg9jzyvXhGXNcjq7ljAdVC2ERUCHqGN+thui0=
 github.com/oekit/pkg v0.76.0 h1:t7LGZRz7WKg+MKlMDNA3gVBujJGNeDceYjTb4VYxFVA=
 github.com/oekit/pkg v0.76.0/go.mod h1:Cr6sJpBX2a0gAIgLa32+NY69h/UZtuN6L1ZdXtP9upo=
