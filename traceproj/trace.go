@@ -29,6 +29,25 @@
 // 上报了 0**：UsageReported=false 的回合不进 Run 合计也不补零，由
 // UsageReportedTurns / UsageUnknownTurns 两个计数区分「真零」与「没数据」。
 //
+// # 身份抽取
+//
+// 身份字段（run_id / call_id / tool / outcome / status / error /
+// pending_call_id）经投影器统一抽取：字符串直取（判定单源在
+// oekit/pkg/convert，本包不再自写一份「只认 string、抽不到就归空」的本地
+// 实现），**数值身份按 fmt.Sprint 收敛**（obs#150）——JSON 往返后的数值 ID
+// 原先静默变空：所有无串 ID 的 Run 并进同一个空 ID 桶、tool_result 配到
+// 第一个空 ID 调用上（计时错配、SlowestToolCall 失真），全程无任何信号。
+// 既非字符串也非数值形态（map/结构体）不猜：归空串并经 [WithIdentityDiag]
+// 留痕。
+//
+// # 容量治理
+//
+// 会话投影**有上限**（obs#149）：[WithMaxSessions] 设容量上限（0 = 不设上限，
+// 保持既有行为），超限时按**最近活动**（事件到达）淘汰最旧的会话；
+// [Projector.Vacuum] 是时效清理口——宿主按自己的保留窗口周期调用。
+// 长驻进程（面板/网关形态宿主）不设上限即内存泄漏：纯读模型不落库，内存是
+// 唯一留存面（观测面自身的内存病最隐蔽：监控组件泄漏没人监控）。
+//
 // 生命周期: Experimental（新立包，投影面随消费方打磨增删）。
 package traceproj
 
@@ -69,6 +88,16 @@ type Vocabulary struct {
 	KeyPendingCallID string
 	// KeyUsage 载荷键：回合用量（缺省 "usage"）。
 	KeyUsage string
+	// KeyUsagePrompt / KeyUsageCompletion / KeyUsageTotal 用量**内层**键名
+	// （缺省 "prompt_tokens" / "completion_tokens" / "total_tokens"）。
+	//
+	// 为什么注入（obs#151）：外层 KeyUsage 早就注入了，内层三键却写死在缺省
+	// 抽取器里——Anthropic 系口径（input_tokens / output_tokens）的宿主透传
+	// 原生 map 时，缺省抽取得全零但 ok=true：「真零」与「键名不对」不可分，
+	// Run 合计静默缩水。键名进词表 ⇒ 同一份抽取逻辑覆盖各家口径。
+	KeyUsagePrompt     string
+	KeyUsageCompletion string
+	KeyUsageTotal      string
 	// StatusFailed / StatusWaitingApproval 状态取值：失败（FailedRound 归因）
 	// 与挂起（PauseReason 读取面）。缺省 "failed" / "waiting_approval"。
 	StatusFailed          string
@@ -110,6 +139,15 @@ func (v Vocabulary) withDefaults() Vocabulary {
 	if v.KeyUsage == "" {
 		v.KeyUsage = "usage"
 	}
+	if v.KeyUsagePrompt == "" {
+		v.KeyUsagePrompt = "prompt_tokens"
+	}
+	if v.KeyUsageCompletion == "" {
+		v.KeyUsageCompletion = "completion_tokens"
+	}
+	if v.KeyUsageTotal == "" {
+		v.KeyUsageTotal = "total_tokens"
+	}
 	if v.StatusFailed == "" {
 		v.StatusFailed = "failed"
 	}
@@ -117,7 +155,9 @@ func (v Vocabulary) withDefaults() Vocabulary {
 		v.StatusWaitingApproval = "waiting_approval"
 	}
 	if v.UsageExtractor == nil {
-		v.UsageExtractor = defaultUsageExtractor
+		// 缺省抽取器按**注入后的键名**取键（obs#151）——闭包捕获本副本
+		// （键名缺省已在上文补齐）。
+		v.UsageExtractor = defaultUsageExtractor(v)
 	}
 	return v
 }
@@ -135,25 +175,34 @@ type Usage struct {
 // 口径：**map 在场即「已上报」**——全零用量是「真零」，不是「没数据」
 // （下游 usage 全上报判定依赖这一区分）；键缺失的抽取出 0，total 缺失
 // 补 prompt+completion。
-func defaultUsageExtractor(v any) (Usage, bool) {
-	m, ok := v.(map[string]any)
-	if !ok {
-		return Usage{}, false
+//
+// 内层键名取词表注入值（obs#151）：缺省三键时行为与注入前**逐字一致**。
+//
+// 负值按 0 计入（坏数据防御）：负 token 数不是可用数字——进合计会反向抹掉
+// 整条 Run 的用量合计（口径对齐 textx/budget 的 Meter）。
+func defaultUsageExtractor(voc Vocabulary) func(any) (Usage, bool) {
+	return func(v any) (Usage, bool) {
+		m, ok := v.(map[string]any)
+		if !ok {
+			return Usage{}, false
+		}
+		u := Usage{}
+		// 负值按 0 计入（obs#151）：宿主坏数据不得进入投影——抽取面与合计面
+		// 同口径（合计面另有一次钳位，覆盖宿主自定义抽取器）。
+		if n, ok := convert.MapGetInt64(m, voc.KeyUsagePrompt); ok {
+			u.PromptTokens = nonNegative(n)
+		}
+		if n, ok := convert.MapGetInt64(m, voc.KeyUsageCompletion); ok {
+			u.CompletionTokens = nonNegative(n)
+		}
+		if n, ok := convert.MapGetInt64(m, voc.KeyUsageTotal); ok {
+			u.TotalTokens = nonNegative(n)
+		}
+		if u.TotalTokens == 0 {
+			u.TotalTokens = u.PromptTokens + u.CompletionTokens
+		}
+		return u, true
 	}
-	u := Usage{}
-	if n, ok := convert.MapGetInt64(m, "prompt_tokens"); ok {
-		u.PromptTokens = n
-	}
-	if n, ok := convert.MapGetInt64(m, "completion_tokens"); ok {
-		u.CompletionTokens = n
-	}
-	if n, ok := convert.MapGetInt64(m, "total_tokens"); ok {
-		u.TotalTokens = n
-	}
-	if u.TotalTokens == 0 {
-		u.TotalTokens = u.PromptTokens + u.CompletionTokens
-	}
-	return u, true
 }
 
 // Projector 一个会话族的内存投影器（并发安全）。
@@ -161,17 +210,73 @@ type Projector struct {
 	mu   sync.Mutex
 	voc  Vocabulary
 	sess map[string]*Session
+	// maxSessions 会话投影容量上限（0 = 不设上限，保持既有行为）。
+	maxSessions int
+	// identityDiag 身份抽取诊断钩子（nil = 不留痕）。
+	identityDiag func(field string, value any)
 }
 
-// NewProjector 建投影器。voc 可传零值（全走缺省键名/取值/缺省用量抽取）。
-func NewProjector(voc Vocabulary) *Projector {
-	return &Projector{voc: voc.withDefaults(), sess: map[string]*Session{}}
+// ProjectorOption 投影器的可选行为（函数选项；命名带 XxxOption 前缀，多包
+// co-import 不冲突）。
+type ProjectorOption func(*projectorConfig)
+
+// projectorConfig 选项装配面（内部）。
+type projectorConfig struct {
+	maxSessions  int
+	identityDiag func(field string, value any)
+}
+
+// WithMaxSessions 会话投影容量上限（n ≤ 0 = 不设上限，保持既有行为）。
+//
+// 超限时按**最近活动**（事件到达时刻）淘汰最旧的会话（LRU）——长驻进程
+// （面板/网关形态宿主）每会话都建 Run/Turn/ToolCall 全量留存，纯读模型不
+// 落库 ⇒ 内存是唯一留存面，无上限即泄漏（obs#149）。
+//
+// 与 [Projector.Vacuum] 互补：一个管**上限**（插满了挤掉最旧的），一个管
+// **时效**（宿主按自己的保留窗口周期清）。
+func WithMaxSessions(n int) ProjectorOption {
+	return func(c *projectorConfig) {
+		if n > 0 {
+			c.maxSessions = n
+		}
+	}
+}
+
+// WithIdentityDiag 身份抽取诊断钩子（可选；nil = 不留痕）。
+//
+// 身份字段的值**不是字符串形态**时调用（obs#150）：数值身份经收敛后仍留痕
+// ——形态不对是宿主侧的事实（JSON 往返把 ID 变成数字）；不可收敛形态
+// （map/结构体）归空串。
+//
+// ⚠️ 钩子在投影器锁内**同步**调用——不得回调投影器（会自锁）。
+func WithIdentityDiag(fn func(field string, value any)) ProjectorOption {
+	return func(c *projectorConfig) {
+		c.identityDiag = fn
+	}
+}
+
+// NewProjector 建投影器。voc 可传零值（全走缺省键名/取值/缺省用量抽取）；
+// opts 可选（容量上限 / 身份诊断钩子）。
+func NewProjector(voc Vocabulary, opts ...ProjectorOption) *Projector {
+	var cfg projectorConfig
+	for _, opt := range opts {
+		opt(&cfg)
+	}
+	return &Projector{
+		voc:          voc.withDefaults(),
+		sess:         map[string]*Session{},
+		maxSessions:  cfg.maxSessions,
+		identityDiag: cfg.identityDiag,
+	}
 }
 
 // Session 一个会话的投影（副本形态，见 [Projector.Session]）。
 type Session struct {
 	ID   string
 	Runs []Run
+	// lastAt 最近活动时刻（最近一次事件到达）——容量淘汰（LRU）的依据。
+	// 不导出：会话投影的公开形状是对外契约，内部活动时刻不外泄。
+	lastAt time.Time
 }
 
 // Run 一次执行的投影（副本形态）。
@@ -247,10 +352,13 @@ func (p *Projector) Handle(ev Event) {
 	defer p.mu.Unlock()
 	s := p.sess[ev.SessionID]
 	if s == nil {
-		s = &Session{ID: ev.SessionID}
+		s = &Session{ID: ev.SessionID, lastAt: at}
 		p.sess[ev.SessionID] = s
+		p.evictLocked() // 容量上限（obs#149）：插满即淘汰最近活动最旧的会话
+	} else {
+		s.lastAt = at
 	}
-	run := s.run(strOf(ev.Payload[v.KeyRunID]), at)
+	run := s.run(p.identity(ev.Payload, v.KeyRunID), at)
 
 	switch ev.Type {
 	case v.RoundStart:
@@ -259,9 +367,13 @@ func (p *Projector) Handle(ev Event) {
 		if u, ok := v.UsageExtractor(ev.Payload[v.KeyUsage]); ok {
 			turn.Usage = u
 			turn.UsageReported = true
-			run.Usage.PromptTokens += u.PromptTokens
-			run.Usage.CompletionTokens += u.CompletionTokens
-			run.Usage.TotalTokens += u.TotalTokens
+			// 负值按 0 计入合计（obs#151）：一次宿主坏数据（负用量）不得
+			// 反向抹掉整条 Run 的合计（口径对齐 textx/budget 的 Meter）。
+			// 回合级 Usage 保留宿主上报的原值——回合面要原样证据，合计面要
+			// 可用数字。
+			run.Usage.PromptTokens += nonNegative(u.PromptTokens)
+			run.Usage.CompletionTokens += nonNegative(u.CompletionTokens)
+			run.Usage.TotalTokens += nonNegative(u.TotalTokens)
 			run.UsageReportedTurns++
 		} else {
 			run.UsageUnknownTurns++
@@ -269,25 +381,25 @@ func (p *Projector) Handle(ev Event) {
 		run.Turns = append(run.Turns, turn)
 	case v.ToolCall:
 		call := ToolCall{
-			CallID:    strOf(ev.Payload[v.KeyCallID]),
-			Tool:      strOf(ev.Payload[v.KeyTool]),
+			CallID:    p.identity(ev.Payload, v.KeyCallID),
+			Tool:      p.identity(ev.Payload, v.KeyTool),
 			StartedAt: at,
 		}
 		t := run.currentTurn()
 		t.ToolCalls = append(t.ToolCalls, call)
 	case v.ToolResult:
-		callID := strOf(ev.Payload[v.KeyCallID])
+		callID := p.identity(ev.Payload, v.KeyCallID)
 		if t := run.findCall(callID); t != nil {
 			t.EndedAt = at
-			t.Outcome = strOf(ev.Payload[v.KeyOutcome])
+			t.Outcome = p.identity(ev.Payload, v.KeyOutcome)
 			if n, ok := convert.MapGetInt64(ev.Payload, v.KeyBytes); ok {
 				t.Bytes = int(n)
 			}
 		}
 	case v.SessionState:
-		run.Status = strOf(ev.Payload[v.KeyStatus])
-		run.Error = strOf(ev.Payload[v.KeyError])
-		run.PendingCallID = strOf(ev.Payload[v.KeyPendingCallID])
+		run.Status = p.identity(ev.Payload, v.KeyStatus)
+		run.Error = p.identity(ev.Payload, v.KeyError)
+		run.PendingCallID = p.identity(ev.Payload, v.KeyPendingCallID)
 		run.EndedAt = at
 		if run.Status == v.StatusFailed && run.FailedRound == 0 {
 			run.FailedRound = len(run.Turns) + 1
@@ -305,6 +417,46 @@ func (p *Projector) Reset(sessionID string) {
 		return
 	}
 	delete(p.sess, sessionID)
+}
+
+// Vacuum 清理最近活动早于 before 的会话投影，返回清理掉的会话数。
+//
+// 时效清理口（obs#149）：宿主按自己的保留窗口周期调用（保留窗口是宿主口径
+// ——本包不猜「留多久」）。与 [WithMaxSessions] 的容量上限互补：一个管上限，
+// 一个管时效。
+func (p *Projector) Vacuum(before time.Time) int {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	n := 0
+	for id, s := range p.sess {
+		if s.lastAt.Before(before) {
+			delete(p.sess, id)
+			n++
+		}
+	}
+	return n
+}
+
+// evictLocked 超容量时淘汰最近活动最旧的会话（LRU）；maxSessions ≤ 0 时不淘汰。
+// 调用方持锁。
+func (p *Projector) evictLocked() {
+	if p.maxSessions <= 0 {
+		return // 不设上限（0）= 保持既有行为（零值兼容）
+	}
+	for len(p.sess) > p.maxSessions {
+		oldestID := ""
+		var oldestAt time.Time
+		found := false
+		for id, s := range p.sess {
+			if !found || s.lastAt.Before(oldestAt) {
+				oldestID, oldestAt, found = id, s.lastAt, true
+			}
+		}
+		if !found {
+			return
+		}
+		delete(p.sess, oldestID)
+	}
 }
 
 // Session 读一个会话的投影副本；不存在返回 ok=false。
@@ -455,7 +607,43 @@ func (r Run) clone() Run {
 	return out
 }
 
-func strOf(v any) string {
-	s, _ := v.(string)
-	return s
+// identity 身份字段抽取（单源 + 数值收敛 + 诊断留痕）。
+//
+// 单源（obs#150）：字符串的判定与取值委托 convert（MapGetString 口径）——
+// 本包不再自写一份「只认 string、抽不到就归空」的本地实现。
+//
+// 数值收敛：非字符串但可转数值（JSON 往返后的数字 ID、json.Number）按
+// fmt.Sprint 收敛成字符串（口径对齐 convert.MapGetStringMap 的展示面）——
+// 身份不再丢：否则所有无串 ID 的 Run 并进同一个空 ID 桶、tool_result 配到
+// 第一个空 ID 调用上（计时错配、SlowestToolCall 失真），全程无任何信号。
+// tool_call 与 tool_result 走同一取值 ⇒ 配对不丢。
+//
+// 不可收敛形态（map/结构体等）：不猜——归空串（与既有行为一致）。
+//
+// 字段**缺失**或为 nil：既无身份也无坏数据——归空串且不诊断（缺失是常态）。
+//
+// ⚠️ 在投影器锁内调用（诊断钩子同步执行——不得回调投影器，会自锁）。
+func (p *Projector) identity(payload map[string]any, field string) string {
+	if s, ok := convert.MapGetString(payload, field); ok {
+		return s
+	}
+	raw, present := payload[field]
+	if !present || raw == nil {
+		return ""
+	}
+	if p.identityDiag != nil {
+		p.identityDiag(field, raw)
+	}
+	if _, ok := convert.AnyToInt64OK(raw); ok {
+		return convert.AnyToStr(raw)
+	}
+	return ""
+}
+
+// nonNegative 负值按 0 计入（宿主坏数据防御；口径对齐 textx/budget 的 Meter）。
+func nonNegative(n int64) int64 {
+	if n < 0 {
+		return 0
+	}
+	return n
 }
