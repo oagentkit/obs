@@ -6,4 +6,4 @@ require github.com/oekit/logx v0.19.0
 
 require github.com/oagentkit/guardx v0.34.0
 
-require github.com/oekit/pkg v0.88.1
+require github.com/oekit/pkg v0.89.0
