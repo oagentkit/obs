@@ -576,12 +576,15 @@ func (r *Run) currentTurn() *Turn {
 }
 
 // findCall 在本 Run 全部回合里按 call_id 找未收口调用（找不到 = 事件乱序/
-// 外来事件，忽略）。
+// 外来事件，忽略）。已收口的调用不再命中：同 call_id 的重试/重投形态下，
+// 第二次 tool_result 收口第二个调用；全部已收口后的重复 result 忽略
+// （obs#172）。
 func (r *Run) findCall(callID string) *ToolCall {
 	for ti := range r.Turns {
 		for ci := range r.Turns[ti].ToolCalls {
-			if r.Turns[ti].ToolCalls[ci].CallID == callID {
-				return &r.Turns[ti].ToolCalls[ci]
+			call := &r.Turns[ti].ToolCalls[ci]
+			if call.CallID == callID && call.EndedAt.IsZero() {
+				return call
 			}
 		}
 	}
