@@ -385,7 +385,14 @@ func (p *Projector) Handle(ev Event) {
 			Tool:      p.identity(ev.Payload, v.KeyTool),
 			StartedAt: at,
 		}
+		hadTurn := len(run.Turns) > 0
 		t := run.currentTurn()
+		if !hadTurn {
+			// 匿名回合（obs#186）：无 RoundStart 携带的 usage 上报，按未上报
+			// 计——守住 Run doc「UsageReportedTurns + UsageUnknownTurns 两者
+			// 之和 = Turns 数」（否则补出的匿名回合进 Turns 却不进任何计数）。
+			run.UsageUnknownTurns++
+		}
 		t.ToolCalls = append(t.ToolCalls, call)
 	case v.ToolResult:
 		callID := p.identity(ev.Payload, v.KeyCallID)

@@ -132,12 +132,14 @@ func redactValueField(f any) any {
 	case string:
 		return logredact.Redact(v)
 	case json.RawMessage:
-		// nil 短路（obs#87）：RedactJSON(nil) 产出空非 nil 切片，重铸回
-		// RawMessage 后 MarshalJSON 从 "null" 变空字节——slog JSON 渲染炸
-		// unexpected end of JSON input。空 body 请求以 RawMessage(nil) 入
-		// 审计是常态。
-		if v == nil {
-			return v
+		// 空字节短路（obs#87 / obs#185）：RedactJSON(空) 产出空非 nil 切片，
+		// 重铸回 RawMessage 后 MarshalJSON 从 "null" 变 0 字节——json/slog
+		// 渲染炸 unexpected end of JSON input。空 body 请求以 RawMessage(nil)
+		// 入审计是常态，json.RawMessage{} / json.RawMessage("") 是同一形态的
+		// 非 nil 空切片（#87 只短路了 nil）：一律归一为 json.RawMessage(nil)
+		// （MarshalJSON 恒 "null"）。
+		if len(v) == 0 {
+			return json.RawMessage(nil)
 		}
 		return json.RawMessage(logredact.RedactJSON(v))
 	case []byte:
