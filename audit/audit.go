@@ -4,6 +4,7 @@ package audit
 
 import (
 	"encoding/json"
+	"reflect"
 	"unicode/utf8"
 
 	"github.com/oagentkit/guardx/logredact"
@@ -22,11 +23,29 @@ type Logger struct {
 // log 为 nil 时回退到 logx.NewAuditLogger（v0.5.1 起门面级承诺：级别锁 Info、
 // 不受 LOG_LEVEL 降级、SetLevel 调到 WARN/ERROR 被拒、With* 派生保持守卫）——
 // 审计留痕不随业务日志级别配置丢失。
+//
+// typed-nil logger（接口非 nil、底层指针为 nil）与 nil 同口径回退：只判
+// log == nil 会放行 typed-nil，随后 log.WithService 在 nil 接收者上 panic。
 func New(log logx.Logger, service string) *Logger {
-	if log == nil {
+	if isNilLogger(log) {
 		log = logx.NewAuditLogger(service)
 	}
 	return &Logger{log: log.WithService(service)}
+}
+
+// isNilLogger 报告日志口是否为 nil 或 typed-nil（接口非 nil、持有 nil 指针）：
+// 只判 log == nil 会把 typed-nil 当已注入，随后 log.WithService 在 nil 接收者
+// 上解引用 panic；typed-nil 与 nil 同口径回退缺省审计 logger。
+func isNilLogger(l logx.Logger) bool {
+	if l == nil {
+		return true
+	}
+	rv := reflect.ValueOf(l)
+	switch rv.Kind() {
+	case reflect.Pointer, reflect.Map, reflect.Slice, reflect.Interface, reflect.Func:
+		return rv.IsNil()
+	}
+	return false
 }
 
 // Log 记录一条审计事件（nil receiver 安全）。字段值统一经 logredact 打码：
