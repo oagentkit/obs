@@ -2,6 +2,81 @@
 
 > 本文件由 `matrix-tools/scripts/gen_changelogs.py` 从 git 历史生成，按 tag 切段、取每段内的 conventional commit 渲染。
 
+## [v0.12.3] — 2026-12-28
+
+### 修复(audit)：New 用 isNilLogger 拦截 typed-nil logger——与 nil 同口径回落缺省审计 logger（#188）
+
+audit.New 文档承诺「log 为 nil 时回退到 logx.NewAuditLogger」，但只判
+log == nil；typed-nil logger（接口非 nil、底层 nil 指针）绕过兜底，构造期
+log.WithService(service) 在 nil 接收者上 panic。补齐与 workcopy/outbox/
+port/wrap 同判据的 isNilLogger（reflect 判 typed-nil），并补回归测试
+（typed-nil 经 New 回落后 Log 照常产出 audit.event）。
+
+### 修复(traceproj)：匿名回合计入 UsageUnknownTurns——守住「两者之和 = Turns 数」契约（#186）
+
+Run doc 承诺 UsageReportedTurns + UsageUnknownTurns = Turns 数，但 tool_call 先于 RoundStart
+到达时 currentTurn 补出的匿名回合进 Turns 却两条计数都不加，双计数之和少 1（覆盖率/对账
+投影彼此打架）。ToolCall 分支在补匿名回合时同步 UsageUnknownTurns++（匿名回合无任何
+RoundStart 携带的 usage 上报，按未上报计）。
+回归：traceproj/issue_deep_w6_test.go TestAnonymousTurnCountedInUsageUnknown
+（旧代码必红：双计数之和 1 != Turns 数 2）。
+
+### 修复(audit)：非 nil 空 json.RawMessage 打码后归一为 nil——渲染不再炸 unexpected end of JSON input（#185）
+
+redactValueField 的 json.RawMessage 分支只对 v == nil 短路（#87）：json.RawMessage{} /
+json.RawMessage("") 走 RedactJSON(空) 回吐空非 nil 切片，重铸回 RawMessage 后 MarshalJSON
+产出 0 字节，json/slog 渲染报 unexpected end of JSON input。短路条件放宽为 len(v) == 0，
+空值统一归一为 json.RawMessage(nil)（渲染 "null"，与 nil 形态逐字一致）；非空 RawMessage
+行为不变。
+回归：audit/issue_deep_w6_test.go TestEmptyRawMessageRedactionStaysMarshalable
+（旧代码必红：json: error calling MarshalJSON ... unexpected end of JSON input）。
+
+- 杂务(deps)：依赖地板追到最新——github.com/oagentkit/guardx v0.34.6
+
+| 依赖 | 现地板 | 抬到 |
+|---|---|---|
+| `github.com/oagentkit/guardx` | `v0.34.4` | `v0.34.6` |
+## 为什么
+矩阵的**发版时刻地板时效**门禁（`verify_tag_floor --ref HEAD`）要求：各仓 HEAD
+（= 下次发版会发出去的内容）的依赖地板，相对那一刻的依赖最新版本，不能已落后。
+oekit 基座与矩阵模块都在高频发版 ⇒ 地板是**跑步机**，落后一格就会判红。
+## 兼容性实测
+本工具在提交前跑完 `go build` / `go vet` / `go test -race -count=1 ./...`（全绿才提交）
+与 `go mod tidy -diff`（无漂移）⇒ 改动**只影响依赖版本**，零行为差异。
+只改 `go.mod` / `go.sum` ⇒ 不需要 CHANGELOG **条目**（版本段由发版的 `prewrite` 生成；本仓已有待发版段时，同 PR 会把它重刷到含本次提交——见 PR 正文「待发版段」一节）。
+无站点生成物（该仓不需要）
+
+- 杂务(deps)：依赖地板追到最新——github.com/oekit/pkg v0.93.1
+
+| 依赖 | 现地板 | 抬到 |
+|---|---|---|
+| `github.com/oekit/pkg` | `v0.93.0` | `v0.93.1` |
+## 为什么
+矩阵的**发版时刻地板时效**门禁（`verify_tag_floor --ref HEAD`）要求：各仓 HEAD
+（= 下次发版会发出去的内容）的依赖地板，相对那一刻的依赖最新版本，不能已落后。
+oekit 基座与矩阵模块都在高频发版 ⇒ 地板是**跑步机**，落后一格就会判红。
+## 兼容性实测
+本工具在提交前跑完 `go build` / `go vet` / `go test -race -count=1 ./...`（全绿才提交）
+与 `go mod tidy -diff`（无漂移）⇒ 改动**只影响依赖版本**，零行为差异。
+只改 `go.mod` / `go.sum` ⇒ 不需要 CHANGELOG **条目**（版本段由发版的 `prewrite` 生成；本仓已有待发版段时，同 PR 会把它重刷到含本次提交——见 PR 正文「待发版段」一节）。
+无站点生成物（该仓不需要）
+
+- 杂务(deps)：依赖地板追到最新——github.com/oagentkit/guardx v0.34.4
+
+| 依赖 | 现地板 | 抬到 |
+|---|---|---|
+| `github.com/oagentkit/guardx` | `v0.34.2` | `v0.34.4` |
+## 为什么
+矩阵的**发版时刻地板时效**门禁（`verify_tag_floor --ref HEAD`）要求：各仓 HEAD
+（= 下次发版会发出去的内容）的依赖地板，相对那一刻的依赖最新版本，不能已落后。
+oekit 基座与矩阵模块都在高频发版 ⇒ 地板是**跑步机**，落后一格就会判红。
+## 兼容性实测
+本工具在提交前跑完 `go build` / `go vet` / `go test -race -count=1 ./...`（全绿才提交）
+与 `go mod tidy -diff`（无漂移）⇒ 改动**只影响依赖版本**，零行为差异。
+只改 `go.mod` / `go.sum` ⇒ 不需要 CHANGELOG **条目**（版本段由发版的 `prewrite` 生成；本仓已有待发版段时，同 PR 会把它重刷到含本次提交——见 PR 正文「待发版段」一节）。
+无站点生成物（该仓不需要）
+
+
 ## [v0.12.2] — 2026-12-27
 
 ### 修复(traceproj)：SessionState 挂起事件不再写 Run.EndedAt（#179）
