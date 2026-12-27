@@ -400,7 +400,13 @@ func (p *Projector) Handle(ev Event) {
 		run.Status = p.identity(ev.Payload, v.KeyStatus)
 		run.Error = p.identity(ev.Payload, v.KeyError)
 		run.PendingCallID = p.identity(ev.Payload, v.KeyPendingCallID)
-		run.EndedAt = at
+		// EndedAt 契约是「终态事件到达时刻（零值 = 仍开启）」（obs#179）：
+		// 挂起（waiting_approval）不是终态——审批通过后同一 Run 还有新回合，
+		// 落 EndedAt 会造出「第 2 回合在结束之后」的矛盾读模型。宿主自定义
+		// 状态词未知终态与否，保守方向是只有非挂起状态才落 EndedAt。
+		if run.Status != v.StatusWaitingApproval {
+			run.EndedAt = at
+		}
 		if run.Status == v.StatusFailed && run.FailedRound == 0 {
 			run.FailedRound = len(run.Turns) + 1
 		}
