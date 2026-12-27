@@ -1,5 +1,5 @@
-github.com/oagentkit/guardx v0.34.2 h1:lR7K3vxbl2pmi9u5QqxMRT4+d1O2ncbdOEz1ofolZNg=
-github.com/oagentkit/guardx v0.34.2/go.mod h1:k9NAdjvSViou4I96WyknoHZ97e4HMiqV97K5xrsGDmI=
+github.com/oagentkit/guardx v0.34.4 h1:xWsApSDZ8Z7L3tgnokLcSIHIXGgi/LTUw1y06uhyN8E=
+github.com/oagentkit/guardx v0.34.4/go.mod h1:9R4sqXx+1UqA1lkxP5VrfEvsH7/kOcru5Qj8AQgHDl4=
 github.com/oekit/logx v0.19.2 h1:oVMQYEq8J2qxj469Eg5Xc6NXxRJGYiIHhJkrFgJkDrQ=
 github.com/oekit/logx v0.19.2/go.mod h1:aIxiaegg9jzyvXhGXNcjq7ljAdVC2ERUCHqGN+thui0=
 github.com/oekit/pkg v0.93.0 h1:ZbsecgBFhJZmsijvmtMC1UESpHrZCnkdU1XqDhpHZoI=
