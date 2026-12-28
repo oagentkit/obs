@@ -2,6 +2,16 @@
 
 > 本文件由 `matrix-tools/scripts/gen_changelogs.py` 从 git 历史生成，按 tag 切段、取每段内的 conventional commit 渲染。
 
+## [v0.12.4] — 2026-12-28
+
+- 文档(audit)：明确审计链仅做凭据脱敏、不含 PII 识别面的跨仓边界（guardx#345）
+
+- README 增边界小节：obs 单源 guardx/logredact，不依赖 oekit/pkg/pii
+- audit 包注释同步同一裁定与 pii.ApplyValue 标量盲区说明
+- 仅文档/注释，无行为变化
+Refs oagentkit/guardx#345
+
+
 ## [v0.12.3] — 2026-12-28
 
 ### 修复(audit)：New 用 isNilLogger 拦截 typed-nil logger——与 nil 同口径回落缺省审计 logger（#188）
