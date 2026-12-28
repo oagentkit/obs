@@ -1,5 +1,10 @@
 // Package audit 审计日志：对敏感操作留结构化审计痕迹，与业务日志分离。
 // 字段值统一经 logredact 打码——审计载荷常含平台 token、连接串、Bearer 头。
+//
+// 边界（oagentkit/guardx#345）：本包字段值打码单源 guardx/logredact，仅覆盖
+// 凭据类；**不含个人信息（PII）识别面**（手机号/居民身份证等）。需要审计载荷
+// 不含个人信息的部署，由消费方/外发出口显式叠加 oekit/pkg/pii（Apply/ApplyValue）；
+// 本包不依赖 pii，也不做 PII 判定——这是显式文档化的分工边界，不是漏接。
 package audit
 
 import (

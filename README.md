@@ -63,6 +63,20 @@ import "github.com/oagentkit/llm/obsx"      // ✅ 读写同域
 `guardx/logredact` 打码后再落。guardx 是 tier 0 零依赖底层，本仓 tier 2 ⇒
 **依赖方向合法**（tier 2 → tier 0）。
 
+### 边界：审计链只做凭据脱敏，不含 PII 识别面（显式裁定）
+
+`audit` 的字段值打码单源 `guardx/logredact`，覆盖**凭据类**（平台 token、
+连接串、Bearer 头、API key 等）。**个人信息（PII：大陆手机号、18 位居民身份证）
+不在本包的打码面内**——本仓不依赖 `oekit/pkg/pii`，也不会把 PII 值从审计载荷
+中抹除。这是文档化的边界（oagentkit/guardx#345），不是漏接：
+
+- 需要「审计链永久留存 + SIEM 外发不含个人信息」的部署，必须由**消费方/外发出口**
+  在落盘或外发前显式叠加 `oekit/pkg/pii` 的 `Apply` / `ApplyValue`（或上层
+  出口策略）；
+- `audit` 不替调用方做 PII 判定，避免把通用审计留痕库与个人信息合规策略耦合；
+- `oekit/pkg/pii` 的 `ApplyValue` 对非字符串标量（含 JSON number 形态）原样返回
+  属文档化结构保形盲区，不在此处改变。
+
 ## 外部依赖地板
 
 - **零第三方依赖。** 只依赖 `github.com/oekit/logx` 与矩阵内的
