@@ -461,7 +461,9 @@ func (p *Projector) evictLocked() {
 		var oldestAt time.Time
 		found := false
 		for id, s := range p.sess {
-			if !found || s.lastAt.Before(oldestAt) {
+			// 同刻平局按会话 ID 字典序取最小者淘汰：map 遍历序随机，只比
+			// lastAt 会让同毫秒（或零值时间）下淘汰谁随运行变化。
+			if !found || s.lastAt.Before(oldestAt) || (s.lastAt.Equal(oldestAt) && id < oldestID) {
 				oldestID, oldestAt, found = id, s.lastAt, true
 			}
 		}
