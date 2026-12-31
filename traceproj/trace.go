@@ -173,8 +173,11 @@ type Usage struct {
 // （JSON 往返后数值退化 float64，宽松归一不挑形态）。
 //
 // 口径：**map 在场即「已上报」**——全零用量是「真零」，不是「没数据」
-// （下游 usage 全上报判定依赖这一区分）；键缺失的抽取出 0，total 缺失
-// 补 prompt+completion。
+// （下游 usage 全上报判定依赖这一区分）；键缺失的抽取出 0。
+//
+// total 的补值按**键是否在场**（MapGetInt64 的 ok）区分（obs#206）：键缺失
+// 才补 prompt+completion；键在场（含显式 0、负值钳 0）按上报值记账——值判零
+// 会把「显式 0」与「缺键」重新混在一起，篡改 provider 报数。
 //
 // 内层键名取词表注入值（obs#151）：缺省三键时行为与注入前**逐字一致**。
 //
@@ -196,9 +199,10 @@ func defaultUsageExtractor(voc Vocabulary) func(any) (Usage, bool) {
 			u.CompletionTokens = nonNegative(n)
 		}
 		if n, ok := convert.MapGetInt64(m, voc.KeyUsageTotal); ok {
+			// 键在场：显式 0 / 负值钳 0 均按上报值记账，不得再被合计覆盖（obs#206）。
 			u.TotalTokens = nonNegative(n)
-		}
-		if u.TotalTokens == 0 {
+		} else {
+			// 键缺失才补 prompt+completion。
 			u.TotalTokens = u.PromptTokens + u.CompletionTokens
 		}
 		return u, true
